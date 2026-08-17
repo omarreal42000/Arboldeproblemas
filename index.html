@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Árbol de Problemas - Diagnóstico Metodológico</title>
+  <style>
+    :root {
+      --bg-primary: #0a0f1d;
+      --bg-surface: #111827;
+      --bg-card: #1f2937;
+      --border-color: #374151;
+      --text-main: #f9fafb;
+      --text-muted: #9ca3af;
+      
+      --color-effects: #38bdf8;
+      --color-effects-glow: rgba(56, 189, 248, 0.15);
+      
+      --color-trunk: #f59e0b;
+      --color-trunk-glow: rgba(245, 158, 11, 0.2);
+      
+      --color-causes: #10b981;
+      --color-causes-glow: rgba(16, 185, 129, 0.15);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    header {
+      padding: 1.5rem 2rem;
+      border-bottom: 1px solid var(--border-color);
+      background: var(--bg-surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    header h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+    }
+
+    header p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .main-layout {
+      display: flex;
+      flex: 1;
+      position: relative;
+    }
+
+    .tree-viewport {
+      flex: 1;
+      position: relative;
+      padding: 3rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 820px;
+    }
+
+    svg#connectors {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .tree-connector-line {
+      fill: none;
+      stroke-width: 2;
+      transition: stroke 0.3s ease, stroke-width 0.3s ease;
+    }
+
+    .line-effect { stroke: var(--color-effects); opacity: 0.45; stroke-dasharray: 4 4; }
+    .line-cause { stroke: var(--color-causes); opacity: 0.45; }
+
+    .tree-level {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: center;
+      gap: 2rem;
+      width: 100%;
+      max-width: 1200px;
+    }
+
+    .node {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      width: 280px;
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s, box-shadow 0.2s;
+      position: relative;
+    }
+
+    .node:hover {
+      transform: translateY(-4px);
+    }
+
+    .node-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+
+    .node-type {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .node-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      line-height: 1.35;
+      margin-bottom: 0.35rem;
+    }
+
+    .node-preview {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* Estilos por nivel */
+    .node-effect {
+      border-top: 4px solid var(--color-effects);
+    }
+    .node-effect .node-type { color: var(--color-effects); }
+    .node-effect:hover {
+      box-shadow: 0 8px 24px var(--color-effects-glow);
+      border-color: var(--color-effects);
+    }
+
+    .node-trunk {
+      width: 440px;
+      background: #181c2b;
+      border: 2px solid var(--color-trunk);
+      box-shadow: 0 0 25px var(--color-trunk-glow);
+    }
+    .node-trunk .node-type { color: var(--color-trunk); font-size: 0.8rem; }
+    .node-trunk .node-title { font-size: 1.05rem; }
+    .node-trunk:hover {
+      transform: scale(1.02);
+      box-shadow: 0 0 35px var(--color-trunk-glow);
+    }
+
+    .node-cause {
+      border-bottom: 4px solid var(--color-causes);
+    }
+    .node-cause .node-type { color: var(--color-causes); }
+    .node-cause:hover {
+      box-shadow: 0 8px 24px var(--color-causes-glow);
+      border-color: var(--color-causes);
+    }
+
+    /* Drawer de detalles lateral */
+    .drawer {
+      width: 380px;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border-color);
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      z-index: 10;
+    }
+
+    .drawer-badge {
+      display: inline-block;
+      padding: 0.25rem 0.5rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border-radius: 4px;
+      text-transform: uppercase;
+      width: fit-content;
+    }
+
+    .drawer-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+    .drawer-section-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    .drawer-body {
+      font-size: 0.9rem;
+      line-height: 1.6;
+      color: #d1d5db;
+    }
+
+    .drawer-impact {
+      background: var(--bg-card);
+      border-left: 3px solid var(--text-muted);
+      padding: 0.75rem 1rem;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      border-radius: 0 4px 4px 0;
+    }
+
+    @media (max-width: 1024px) {
+      .main-layout { flex-direction: column; }
+      .drawer { width: 100%; border-left: none; border-top: 1px solid var(--border-color); }
+      .tree-level { flex-wrap: wrap; }
+      .node { width: 100%; max-width: 320px; }
+      .node-trunk { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>Actividad 1.1: Diagnóstico Estructurado - Árbol de Problemas</h1>
+      <p>Jose Omar Real Solano - universidad de Guadalajara - Plataforma de Inclusión Económica Local y Registro Digital para el Centro de Guadalajara</p>
+    </div>
+    <div style="font-size: 0.8rem; color: var(--text-muted); text-align: right;">
+      Comunicación y gestión profesional - Actividad 1<br>
+      Fase 1: Diagnóstico Situacional
+    </div>
+  </header>
+
+  <div class="main-layout">
+    <div class="tree-viewport" id="viewport">
+      <svg id="connectors"></svg>
+
+      <!-- NIVEL 1: EFECTOS (RAMAS / COPA) -->
+      <div class="tree-level" id="level-effects">
+        <div class="node node-effect" id="node-e1" onclick="selectNode('e1')">
+          <div class="node-header">
+            <span class="node-type">Efecto Indirecto</span>
+            <span style="color: var(--text-muted); font-size: 0.75rem;">E-01</span>
+          </div>
+          <div class="node-title">Exclusión Económica Prolongada</div>
+          <div class="node-preview">Incapacidad de transición productiva y cronificación de la estancia en la vía pública.</div>
+        </div>
+
+        <div class="node node-effect" id="node-e2" onclick="selectNode('e2')">
+          <div class="node-header">
+            <span class="node-type">Efecto Directo</span>
+            <span style="color: var(--text-muted); font-size: 0.75rem;">E-02</span>
+          </div>
+          <div class="node-title">Pérdida de Competitividad Comercial</div>
+          <div class="node-preview">Microcomercios rezagados frente a plataformas al no contar con catálogos ni entrega ágil.</div>
+        </div>
+
+        <div class="node node-effect" id="node-e3" onclick="selectNode('e3')">
+          <div class="node-header">
+            <span class="node-type">Efecto Estructural</span>
+            <span style="color: var(--text-muted); font-size: 0.75rem;">E-03</span>
+          </div>
+          <div class="node-title">Brecha de Pagos e Inclusión</div>
+          <div class="node-preview">Dependencia exclusiva de efectivo y exclusión total de la economía digital.</div>
+        </div>
+      </div>
+
+      <!-- NIVEL 2: PROBLEMA CENTRAL (TRONCO) -->
+      <div class="tree-level" id="level-trunk">
+        <div class="node node-trunk" id="node-trunk" onclick="selectNode('trunk')">
+          <div class="node-header">
+            <span class="node-type">Problema Central</span>
+            <span style="color: var(--color-trunk); font-size: 0.8rem; font-weight: bold;">NÚCLEO</span>
+          </div>
+          <div class="node-title">Desarticulación socioeconómica entre el flujo comercial y las personas en situación de calle en el Centro de Guadalajara</div>
+          <div class="node-preview">Falta de un ecosistema que conecte inventarios locales con mecanismos de microingresos y alternativas no bancarizadas.</div>
+        </div>
+      </div>
+
+      <!-- NIVEL 3: CAUSAS RAÍZ (RAÍCES) -->
+      <div class="tree-level" id="level-causes">
+        <div class="node node-cause" id="node-c1" onclick="selectNode('c1')">
+          <div class="node-header">
+            <span class="node-type">Causa Estructural</span>
+            <span style="color: var(--text-muted); font-size: 0.75rem;">C-01</span>
+          </div>
+          <div class="node-title">Barreras de Bancarización y Hardware</div>
+          <div class="node-preview">Carencia de cuentas formales y smartphones para recibir pagos o registrar actividades.</div>
+        </div>
+
+        <div class="node node-cause" id="node-c2" onclick="selectNode('c2')">
+          <div class="node-header">
+            <span class="node-type">Causa Tecnológica</span>
+            <span style="color: var(--text-muted); font-size: 0.75rem;">C-02</span>
+          </div>
+          <div class="node-title">Catálogos Descentralizados</div>
+          <div class="node-preview">Inexistencia de un inventario digital unificado de productos y precios en el primer cuadro.</div>
+        </div>
+
+        <div class="node node-cause" id="node-c3" onclick="selectNode('c3')">
+          <div class="node-header">
+            <span class="node-type">Causa Operativa</span>
+            <span style="color: var(--text-muted); font-size: 0.75rem;">C-03</span>
+          </div>
+          <div class="node-title">Ausencia de Microesquemas Laborales</div>
+          <div class="node-preview">Falta de tareas cortas y remuneradas (recolección/mensajería) adaptadas a la vulnerabilidad.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL LATERAL DE DETALLES -->
+    <div class="drawer" id="drawer">
+      <div>
+        <div id="drawerBadge" class="drawer-badge" style="background: rgba(245, 158, 11, 0.2); color: var(--color-trunk);">Problema Central</div>
+        <h2 id="drawerTitle" class="drawer-title" style="margin-top: 0.5rem;">Selecciona un nodo</h2>
+      </div>
+      <div>
+        <div class="drawer-section-title">Análisis Teórico / Contexto</div>
+        <div id="drawerBody" class="drawer-body">
+          Haz clic sobre cualquiera de las tarjetas del árbol para inspeccionar la justificación técnica, causas asociadas y formulación de variables del proyecto.
+        </div>
+      </div>
+      <div>
+        <div class="drawer-section-title">Impacto en la Solución Digital</div>
+        <div id="drawerImpact" class="drawer-impact">
+          La solución tecnológica atenderá este nodo mediante módulos específicos de la plataforma.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const nodeDetails = {
+      trunk: {
+        badge: "Problema Central (Tronco)",
+        badgeBg: "rgba(245, 158, 11, 0.2)",
+        badgeColor: "var(--color-trunk)",
+        title: "Desarticulación socioeconómica en el Centro de Guadalajara",
+        body: "En el primer cuadro de la ciudad coexisten dos realidades aisladas: un comercio tradicional presionado por la digitalización y personas en situación de calle desprovistas de mecanismos de integración productiva gradual. No existe un canal que permita convertir la proximidad física en oportunidades de beneficio mutuo.",
+        impact: "Define el núcleo del sistema: una plataforma que conecta inventarios comerciales locales con esquemas de incentivos inmediatos para tareas operativas de apoyo."
+      },
+      e1: {
+        badge: "Efecto Indirecto (Copa)",
+        badgeBg: "rgba(56, 189, 248, 0.2)",
+        badgeColor: "var(--color-effects)",
+        title: "Exclusión Económica y Asistencialismo Prolongado",
+        body: "Al no disponer de vías directas para generar valor o ingresos de subsistencia, la población vulnerable queda atrapada en esquemas asistenciales temporales o en la mendicidad, impidiendo el restablecimiento de su autonomía financiera.",
+        impact: "Justifica la creación de un sistema de recompensas inmediatas por microtareas (recados, actualización de existencias o entrega)."
+      },
+      e2: {
+        badge: "Efecto Directo (Copa)",
+        badgeBg: "rgba(56, 189, 248, 0.2)",
+        badgeColor: "var(--color-effects)",
+        title: "Pérdida de Competitividad del Comercio Local",
+        body: "Los negocios del centro carecen de infraestructura para ofrecer entregas locales rápidas o catálogos centralizados en línea, perdiendo ventas frente a cadenas departamentales y aplicaciones consolidadas.",
+        impact: "Sustenta el desarrollo del módulo de catálogo digital y buscador geoespacial de productos a precios unificados."
+      },
+      e3: {
+        badge: "Efecto Estructural (Copa)",
+        badgeBg: "rgba(56, 189, 248, 0.2)",
+        badgeColor: "var(--color-effects)",
+        title: "Brecha de Acceso al Dinero Digital",
+        body: "La economía se orienta cada vez más a transferencias y terminales, dejando fuera a quienes no cuentan con tarjetas bancarias, smartphones o identificación oficial para transaccionar.",
+        impact: "Fundamenta la necesidad de una moneda digital/puntos comunitarios y medios físicos de autenticación (tarjetas/pulseras vinculadas a quioscos o puntos físicos de canje)."
+      },
+      c1: {
+        badge: "Causa Estructural (Raíz)",
+        badgeBg: "rgba(16, 185, 129, 0.2)",
+        badgeColor: "var(--color-causes)",
+        title: "Barreras de Bancarización e Infraestructura",
+        body: "Los requerimientos de comprobantes de domicilio, depósitos mínimos y posesión de smartphones de gama media imposibilitan la participación de personas en situación vulnerable en plataformas de trabajo convencionales.",
+        impact: "Diseño de monederos simplificados operables vía tokens físicos o terminales fijas sin exigir telefonía individual."
+      },
+      c2: {
+        badge: "Causa Tecnológica (Raíz)",
+        badgeBg: "rgba(16, 185, 129, 0.2)",
+        badgeColor: "var(--color-causes)",
+        title: "Falta de Catalogación Digital Unificada",
+        body: "La dispersión de locales pequeños hace que los consumidores desconozcan qué tienda específica tiene un artículo disponible ni a qué precio exacto sin tener que recorrer físicamente las calles.",
+        impact: "Creación de una base de datos distribuida optimizada para búsquedas rápidas por zona e inventario."
+      },
+      c3: {
+        badge: "Causa Operativa (Raíz)",
+        badgeBg: "rgba(16, 185, 129, 0.2)",
+        badgeColor: "var(--color-causes)",
+        title: "Inexistencia de Microtareas Comunitarias Estructuradas",
+        body: "No existe un marco de tareas de baja complejidad y pago inmediato (como verificar si un producto está en aparador o entregar un paquete a tres calles) que no requiera contratos formales de jornada completa.",
+        impact: "Implementación del módulo de pedidos y encargos con compensación transparente transferida al saldo del colaborador."
+      }
+    };
+
+    function selectNode(id) {
+      const data = nodeDetails[id];
+      if (!data) return;
+
+      const badge = document.getElementById('drawerBadge');
+      badge.innerText = data.badge;
+      badge.style.background = data.badgeBg;
+      badge.style.color = data.badgeColor;
+
+      document.getElementById('drawerTitle').innerText = data.title;
+      document.getElementById('drawerBody').innerText = data.body;
+      document.getElementById('drawerImpact').innerText = data.impact;
+    }
+
+    function drawConnectors() {
+      const svg = document.getElementById('connectors');
+      const viewport = document.getElementById('viewport');
+      const vRect = viewport.getBoundingClientRect();
+
+      svg.innerHTML = '';
+      const trunkEl = document.getElementById('node-trunk');
+      const trunkRect = trunkEl.getBoundingClientRect();
+
+      const trunkTop = {
+        x: trunkRect.left + trunkRect.width / 2 - vRect.left,
+        y: trunkRect.top - vRect.top
+      };
+      const trunkBottom = {
+        x: trunkRect.left + trunkRect.width / 2 - vRect.left,
+        y: trunkRect.bottom - vRect.top
+      };
+
+      // Conectores Tronco -> Efectos (Curvas hacia arriba)
+      ['e1', 'e2', 'e3'].forEach(id => {
+        const el = document.getElementById('node-' + id);
+        const rect = el.getBoundingClientRect();
+        const target = {
+          x: rect.left + rect.width / 2 - vRect.left,
+          y: rect.bottom - vRect.top
+        };
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const deltaY = Math.abs(trunkTop.y - target.y) * 0.5;
+        const d = `M ${trunkTop.x} ${trunkTop.y} C ${trunkTop.x} ${trunkTop.y - deltaY}, ${target.x} ${target.y + deltaY}, ${target.x} ${target.y}`;
+        path.setAttribute('d', d);
+        path.setAttribute('class', 'tree-connector-line line-effect');
+        svg.appendChild(path);
+      });
+
+      // Conectores Tronco -> Causas (Curvas hacia abajo)
+      ['c1', 'c2', 'c3'].forEach(id => {
+        const el = document.getElementById('node-' + id);
+        const rect = el.getBoundingClientRect();
+        const target = {
+          x: rect.left + rect.width / 2 - vRect.left,
+          y: rect.top - vRect.top
+        };
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const deltaY = Math.abs(target.y - trunkBottom.y) * 0.5;
+        const d = `M ${trunkBottom.x} ${trunkBottom.y} C ${trunkBottom.x} ${trunkBottom.y + deltaY}, ${target.x} ${target.y - deltaY}, ${target.x} ${target.y}`;
+        path.setAttribute('d', d);
+        path.setAttribute('class', 'tree-connector-line line-cause');
+        svg.appendChild(path);
+      });
+    }
+
+    window.addEventListener('load', () => {
+      drawConnectors();
+      selectNode('trunk');
+    });
+    window.addEventListener('resize', drawConnectors);
+  </script>
+</body>
+</html>
